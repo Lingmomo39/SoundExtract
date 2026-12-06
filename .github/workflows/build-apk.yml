@@ -22,25 +22,30 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Locate Android SDK
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | head -n 1)
+          if [ -z "$SDKMANAGER" ]; then
+            echo "sdkmanager not found"
+            exit 1
+          fi
+          echo "SDKMANAGER=$SDKMANAGER" >> "$GITHUB_ENV"
 
       - name: Install Android SDK packages
         run: |
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          yes | "$SDKMANAGER" --licenses || true
+          "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0"
 
       - name: Find and extract project ZIP
         run: |
           ZIP_FILE=$(find . -maxdepth 1 -type f -iname '*.zip' -print -quit)
-
           if [ -z "$ZIP_FILE" ]; then
-            echo "No project ZIP found in repository root."
+            echo "No project ZIP found."
             exit 1
           fi
-
           mkdir -p project
           unzip -q "$ZIP_FILE" -d project
-
           if [ ! -f project/app/build.gradle.kts ]; then
             echo "Android project not found after extraction."
             find project -maxdepth 3 -type f
@@ -53,8 +58,7 @@ jobs:
           gradle-version: '8.11.1'
 
       - name: Build Debug APK
-        run: |
-          gradle -p project :app:assembleDebug
+        run: gradle -p project :app:assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
